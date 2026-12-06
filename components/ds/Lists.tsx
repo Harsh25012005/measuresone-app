@@ -181,25 +181,25 @@ export type NotificationItem = {
 /** Same row anatomy as the client list: round icon, two text lines, hairline dividers. */
 export function DSNotificationList({ items, onPressItem, edge }: { items: NotificationItem[]; onPressItem?: (n: NotificationItem) => void; edge?: boolean }) {
   const { colors } = useTheme();
-  const tones = useBadgeTones();
   return (
     <ListShell>
       {items.map((n, i) => {
         const Icon = n.icon;
         return (
           <Row key={n.id} edge={edge} index={i} last={i === items.length - 1} onPress={onPressItem ? () => onPressItem(n) : undefined}>
-            <View style={[styles.circle, { backgroundColor: n.bg }]}>
-              <Icon size={20} color={n.fg} strokeWidth={2.2} />
+            <View style={[styles.circle, { width: 38, height: 38, backgroundColor: n.bg }]}>
+              <Icon size={18} color={n.fg} strokeWidth={2.2} />
             </View>
-            <View style={{ flex: 1, gap: 3 }}>
+            <View style={{ flex: 1, gap: 2 }}>
               <Text style={[styles.title, { color: colors.textPrimary }]} numberOfLines={2}>
                 {n.title}
               </Text>
-              <Text style={[styles.sub, { color: colors.textMuted }]} numberOfLines={1}>
-                {n.meta}
-              </Text>
+              {n.meta ? (
+                <Text style={[styles.sub, { color: colors.textMuted }]} numberOfLines={1}>
+                  {n.meta}
+                </Text>
+              ) : null}
             </View>
-            {n.badge ? <DSBadge label={n.badge} bg={tones.danger.bg} fg={tones.danger.fg} size="sm" /> : null}
           </Row>
         );
       })}

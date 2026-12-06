@@ -8,6 +8,7 @@ import { DSBadge, useBadgeTones } from '../../components/ds/Badge';
 import { useConfirmDelete } from '../../components/ds/ConfirmDelete';
 import { DSButton } from '../../components/ds/Button';
 import { DSConfirmSheet } from '../../components/ds/ConfirmSheet';
+import { DSInput } from '../../components/ds/Input';
 import { DSTabs } from '../../components/ds/Tabs';
 import { DSSkeletonList } from '../../components/ds/Loading';
 import { DSScreen } from '../../components/ds/Screen';
@@ -66,6 +67,12 @@ export default function OrderDetailScreen({ navigation, route }: AppScreenProps<
   const [payments, setPayments] = useState<Tables<'payments'>[]>([]);
   const [payVisible, setPayVisible] = useState(false);
   const [payMode, setPayMode] = useState<string>('Cash');
+  // pieces per garment, for Shirt + Pant orders (stored as one item per garment)
+  const [itemCounts, setItemCounts] = useState<{ shirt: number; pant: number }>({ shirt: 0, pant: 0 });
+  // "Add payment": money received after the order was created
+  const [addPayVisible, setAddPayVisible] = useState(false);
+  const [addPayAmount, setAddPayAmount] = useState('');
+  const [addPayError, setAddPayError] = useState('');
 
   const load = useCallback(async () => {
     try {
@@ -93,6 +100,9 @@ export default function OrderDetailScreen({ navigation, route }: AppScreenProps<
         staff: staffMember ? { name: staffMember.name } : null,
       });
       setGarmentType(orderItems[0]?.garment_type ?? null);
+      const piecesOf = (kind: string) =>
+        orderItems.filter((i) => i.garment_type.trim().toLowerCase() === kind).reduce((sum, i) => sum + Number(i.cloth_count || 0), 0);
+      setItemCounts({ shirt: piecesOf('shirt'), pant: piecesOf('pant') });
 
       const orderBill = await billsRepo.forOrder(orderId);
       const billPayments = orderBill ? await paymentsRepo.listForBill(orderBill.id) : [];
@@ -119,6 +129,54 @@ export default function OrderDetailScreen({ navigation, route }: AppScreenProps<
       void load();
     }, [load])
   );
+
+  /** Records money received after the order was created (e.g. the advance the customer promised to bring later). */
+  const submitAddPayment = async () => {
+    if (!order) return;
+    const amount = Math.round(Number(addPayAmount) * 100) / 100;
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setAddPayError(t('detail.addPaymentInvalid'));
+      return;
+    }
+    if (amount > balanceDue) {
+      setAddPayError(t('detail.addPaymentTooMuch', { amount: formatCurrency(balanceDue) }));
+      return;
+    }
+    setUpdating(true);
+    try {
+      let target = bill;
+      if (!target) {
+        target = await billsRepo.create({
+          shop_id: shop.id,
+          order_id: orderId,
+          customer_id: order.customer_id,
+          fabric_cost: 0,
+          stitching_charge: totalAmount,
+          tax: 0,
+          discount: 0,
+          payment_status: 'unpaid',
+        });
+      }
+      await paymentsRepo.create({
+        shop_id: shop.id,
+        bill_id: target.id,
+        customer_id: order.customer_id,
+        amount_paid: amount,
+        payment_mode: payMode,
+      });
+      setAddPayVisible(false);
+      setAddPayAmount('');
+      setAddPayError('');
+      haptics.success();
+      showToast(t('detail.addPaymentDone', { amount: formatCurrency(amount) }), 'success');
+      await load();
+    } catch (err) {
+      haptics.error();
+      showToast(err instanceof Error ? err.message : t('detail.updateStatusFailed'), 'error');
+    } finally {
+      setUpdating(false);
+    }
+  };
 
   const completeOrder = async () => {
     if (!order) return;
@@ -333,7 +391,14 @@ export default function OrderDetailScreen({ navigation, route }: AppScreenProps<
             <Animated.View entering={FadeInDown.delay(120).duration(300)} style={{ gap: 10 }}>
               <Text style={{ fontFamily: f.bold, fontSize: 18, color: colors.textPrimary }}>{t('detail.orderDetails')}</Text>
               <View style={[styles.list, { backgroundColor: colors.bgSurface, borderColor: dark ? '#262626' : colors.borderDefault }]}>
-                {order.cloth_count != null ? <Row label={clothPieceLabel(garmentType)} value={String(order.cloth_count)} /> : null}
+                {itemCounts.shirt > 0 && itemCounts.pant > 0 ? (
+                  <>
+                    <Row label={t('detail.shirtPieces')} value={String(itemCounts.shirt)} />
+                    <Row label={t('detail.pantPieces')} value={String(itemCounts.pant)} />
+                  </>
+                ) : order.cloth_count != null ? (
+                  <Row label={clothPieceLabel(garmentType)} value={String(order.cloth_count)} />
+                ) : null}
                 {order.bill_book_number ? <Row label={t('detail.billBookNumber')} value={order.bill_book_number} /> : null}
                 <Row label={t('detail.orderDate')} value={formatDate(order.order_date)} />
                 <Row label={t('detail.deliveryDate')} value={formatDate(order.delivery_date)} last={!order.staff?.name} />
@@ -367,6 +432,23 @@ export default function OrderDetailScreen({ navigation, route }: AppScreenProps<
                     <View style={styles.kv}>
                       <Text style={{ fontFamily: f.regular, fontSize: 14, color: colors.textMuted }}>{t('detail.paymentMode')}</Text>
                       <Text style={{ fontFamily: f.semibold, fontSize: 14, color: colors.textPrimary }}>{order.payment_mode}</Text>
+                    </View>
+                  ) : null}
+
+                  {balanceDue > 0 ? (
+                    <View style={{ marginTop: 10 }}>
+                      <DSButton
+                        title={t('detail.addPayment')}
+                        variant="line"
+                        size="rg"
+                        fullWidth
+                        leftIcon={IconCurrencyRupee}
+                        onPress={() => {
+                          setAddPayAmount('');
+                          setAddPayError('');
+                          setAddPayVisible(true);
+                        }}
+                      />
                     </View>
                   ) : null}
 
@@ -452,6 +534,38 @@ export default function OrderDetailScreen({ navigation, route }: AppScreenProps<
         loading={updating}
         onConfirm={() => void collectAndComplete()}
       >
+        <DSTabs
+          variant="pill"
+          value={payMode}
+          onChange={setPayMode}
+          items={[
+            { key: 'Cash', label: 'Cash' },
+            { key: 'UPI', label: 'UPI' },
+          ]}
+        />
+      </DSConfirmSheet>
+      <DSConfirmSheet
+        visible={addPayVisible}
+        onClose={() => setAddPayVisible(false)}
+        icon={IconCurrencyRupee}
+        title={t('detail.addPaymentTitle')}
+        message={t('detail.addPaymentMessage', { amount: formatCurrency(balanceDue) })}
+        confirmLabel={t('detail.addPaymentConfirm')}
+        cancelLabel={t('detail.cancel')}
+        loading={updating}
+        onConfirm={() => void submitAddPayment()}
+      >
+        <DSInput
+          label={t('detail.addPaymentAmount')}
+          value={addPayAmount}
+          onChangeText={(v) => {
+            setAddPayAmount(v.replace(/[^0-9.]/g, ''));
+            setAddPayError('');
+          }}
+          keyboardType="decimal-pad"
+          placeholder="e.g. 500"
+          error={addPayError || undefined}
+        />
         <DSTabs
           variant="pill"
           value={payMode}

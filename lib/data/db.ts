@@ -122,6 +122,17 @@ create table if not exists customer_measurements (
   updated_at text not null
 );
 
+create table if not exists staff_work_entries (
+  id text primary key,
+  shop_id text not null,
+  staff_id text not null,
+  work_date text not null,
+  work_type text not null,
+  quantity integer not null default 1,
+  rate_applied real not null default 0,
+  created_at text not null
+);
+
 -- Local-only bookkeeping (never synced to Supabase directly).
 create table if not exists pending_ops (
   op_id text primary key,
@@ -164,6 +175,8 @@ async function runColumnMigrations(db: SQLite.SQLiteDatabase): Promise<void> {
     'create index if not exists idx_payments_shop on payments (shop_id)',
     'create index if not exists idx_cust_meas_customer on customer_measurements (customer_id)',
     'create index if not exists idx_ufields_template on universal_measurement_fields (template_id)',
+    'create index if not exists idx_work_staff on staff_work_entries (staff_id)',
+    'create index if not exists idx_work_shop on staff_work_entries (shop_id)',
   ];
   for (const sql of migrations) {
     try {
@@ -262,6 +275,7 @@ export const SYNCED_ENTITIES = [
   'universal_measurement_templates',
   'universal_measurement_fields',
   'customer_measurements',
+  'staff_work_entries',
 ] as const;
 
 export type SyncedEntity = (typeof SYNCED_ENTITIES)[number];

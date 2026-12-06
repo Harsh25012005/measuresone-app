@@ -8,7 +8,7 @@ import { DSQuantity } from '../../components/ds/Quantity';
 import { DSTabs } from '../../components/ds/Tabs';
 import { useToast } from '../../components/ui';
 import { supabase } from '../../lib/supabase';
-import { staffRepo } from '../../lib/data/repository';
+import { staffRepo, staffWorkEntriesRepo } from '../../lib/data/repository';
 import { formatCurrency } from '../../lib/format';
 import { useShop } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -111,8 +111,10 @@ export default function StaffWorkEntryFormScreen({
             ...(shirtQty > 0 ? [{ ...base, work_type: 'shirt' as WorkType, quantity: shirtQty, rate_applied: shirtRate }] : []),
           ]
         : [{ ...base, work_type: workType, quantity, rate_applied: rate }];
-      const { error: saveError } = await supabase.from('staff_work_entries').insert(rows);
-      if (saveError) throw saveError;
+      await staffWorkEntriesRepo.createMany(
+        shop.id,
+        rows.map((r) => ({ staff_id: r.staff_id, work_date: r.work_date, work_type: r.work_type, quantity: r.quantity, rate_applied: r.rate_applied }))
+      );
 
       showToast(t('workEntry.saveSuccess'), 'success');
       navigation.goBack();

@@ -12,6 +12,7 @@ import { useToast } from '../../components/ui';
 import { useTheme } from '../../context/ThemeContext';
 import { supabase } from '../../lib/supabase';
 import { buildAlerts, type AlertKind, type AppAlert } from '../../lib/alerts';
+import { markAlertsRead } from '../../lib/alertsRead';
 import { useShop } from '../../context/AuthContext';
 import { formatCurrency, formatDate } from '../../lib/format';
 import { status, typography } from '../../constants/tokens';
@@ -80,6 +81,8 @@ export default function NotificationsScreen({ navigation }: DashboardScreenProps
         buildAlerts(shop.id),
       ]);
       setAlerts(built);
+      // opening the list counts as reading it, so the bell's red count clears
+      void markAlertsRead(shop.id, built.map((a) => a.id));
       if (error) throw error;
       setItems(data ?? []);
     } catch (err) {
@@ -137,8 +140,7 @@ export default function NotificationsScreen({ navigation }: DashboardScreenProps
       bg: dark ? meta.dark : meta.light,
       fg: meta.fg,
       title: t('notifications.types.' + item.type) + ' · ' + (item.customers?.name ?? t('notifications.customer')),
-      meta: relativeTime(item.sent_at, t),
-      badge: item.status !== 'sent' ? item.status : undefined,
+      meta: [relativeTime(item.sent_at, t), item.status === 'failed' ? item.status : ''].filter(Boolean).join(' · '),
     };
   });
 

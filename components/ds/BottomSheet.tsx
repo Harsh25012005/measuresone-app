@@ -50,9 +50,12 @@ export type DSBottomSheetProps = {
   onAction?: () => void;
 };
 
+import { useKeyboardHeight } from './KeyboardAware';
+
 export function DSBottomSheet({ visible, onClose, title, children, actionLabel, onAction }: DSBottomSheetProps) {
   const { colors, scheme } = useTheme();
   const insets = useSafeAreaInsets();
+  const keyboard = useKeyboardHeight();
   const { height: winH } = useWindowDimensions();
   const [mounted, setMounted] = useState(visible);
   const [width, setWidth] = useState(360);
@@ -104,7 +107,7 @@ export function DSBottomSheet({ visible, onClose, title, children, actionLabel, 
 
   return (
     <Modal transparent visible animationType="none" onRequestClose={onClose} statusBarTranslucent>
-      <View style={styles.root}>
+      <View style={[styles.root, { paddingBottom: keyboard }]}>
         <Animated.View
           style={[StyleSheet.absoluteFill, { backgroundColor: scheme === 'dark' ? 'rgba(0,0,0,0.6)' : 'rgba(0,0,0,0.3)' }, scrimStyle]}
         >
@@ -116,7 +119,7 @@ export function DSBottomSheet({ visible, onClose, title, children, actionLabel, 
             sheetH.current = e.nativeEvent.layout.height;
             setWidth(e.nativeEvent.layout.width);
           }}
-          style={[styles.sheet, { maxHeight: winH * 0.88 }, sheetStyle]}
+          style={[styles.sheet, { maxHeight: Math.max(260, winH * 0.88 - keyboard) }, sheetStyle]}
         >
           {/* Shaped top edge + drag handle — drag here to dismiss. */}
           <View {...pan.panHandlers} style={{ height: CAP_H }}>
@@ -126,7 +129,7 @@ export function DSBottomSheet({ visible, onClose, title, children, actionLabel, 
             <View style={styles.handle} />
           </View>
 
-          <View style={{ backgroundColor: colors.bgSurface, marginTop: -1, paddingTop: 1, paddingHorizontal: 20, paddingBottom: insets.bottom + 20 }}>
+          <View style={{ backgroundColor: colors.bgSurface, marginTop: -1, paddingTop: 1, paddingHorizontal: 20, paddingBottom: keyboard > 0 ? 20 : insets.bottom + 20 }}>
             <View style={styles.header}>
               <Text style={[styles.title, { color: colors.textPrimary }]} numberOfLines={1}>
                 {title}

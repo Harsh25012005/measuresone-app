@@ -20,7 +20,7 @@ import { uploadImage } from '../../lib/storage';
 import { useShop } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
 import { supabase } from '../../lib/supabase';
-import { customersRepo, ordersRepo, billsRepo, paymentsRepo, customerMeasurementsRepo } from '../../lib/data/repository';
+import { customersRepo, ordersRepo, billsRepo, paymentsRepo, customerMeasurementsRepo, staffRepo } from '../../lib/data/repository';
 import { formatCurrency } from '../../lib/format';
 import { suggestDeliveryDate } from '../../lib/orderScheduling';
 import { groupMeasurements } from '../../lib/measurementGroups';
@@ -99,6 +99,9 @@ export default function OrderFormScreen({ navigation, route }: AppScreenProps<'O
   const [totalAmount, setTotalAmount] = useState('');
   const [paidAmount, setPaidAmount] = useState('');
   const [paymentMode, setPaymentMode] = useState<string>('Cash');
+  // optional: which staff member the order is given to
+  const [assignedStaffId, setAssignedStaffId] = useState('');
+  const [staffOptions, setStaffOptions] = useState<Option[]>([]);
   const [upiConfirmVisible, setUpiConfirmVisible] = useState(false);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -117,11 +120,9 @@ export default function OrderFormScreen({ navigation, route }: AppScreenProps<'O
 
   const shirtCountNum = Math.max(0, Math.floor(Number(shirtCount) || 0));
   const pantCountNum = Math.max(0, Math.floor(Number(pantCount) || 0));
-  // Editing an existing order only ever has one combined count on record
-  // (orders are saved as a single item), so the shirt/pant split only
-  // applies to the new-order wizard, where it's entered directly.
+  // Shirt + Pant orders keep the two counts separately (one item per garment).
   const clothCountNum =
-    !isEditing && garmentType === 'both'
+    garmentType === 'both'
       ? shirtCountNum + pantCountNum
       : Math.max(0, Math.floor(Number(clothCount) || 0));
   const totalAmountNum = Math.max(0, Number(totalAmount) || 0);
@@ -138,15 +139,15 @@ export default function OrderFormScreen({ navigation, route }: AppScreenProps<'O
   // fights their choice.
   useEffect(() => {
     if (isEditing || deliveryDateTouched || clothCountNum === 0) return;
-    void suggestDeliveryDate(shop.id, clothCountNum, null).then(setDeliveryDate);
-  }, [isEditing, deliveryDateTouched, clothCountNum, shop.id]);
+    void suggestDeliveryDate(shop.id, clothCountNum, assignedStaffId || null).then(setDeliveryDate);
+  }, [isEditing, deliveryDateTouched, clothCountNum, assignedStaffId, shop.id]);
 
   // Keeps the number of photo slots in sync with the entered cloth count,
   // preserving already-picked images when the count grows or shrinks. In the
   // new-order wizard with both garments selected, shirt and pant each get
   // their own slot count from their own quantity field.
   useEffect(() => {
-    if (!isEditing && garmentType === 'both') {
+    if (garmentType === 'both') {
       setShirtPhotoUris((prev) => resizePhotoSlots(prev, Math.max(1, shirtCountNum)));
       setPantPhotoUris((prev) => resizePhotoSlots(prev, Math.max(1, pantCountNum)));
       return;
@@ -154,7 +155,7 @@ export default function OrderFormScreen({ navigation, route }: AppScreenProps<'O
     const slots = Math.max(1, clothCountNum);
     setShirtPhotoUris((prev) => resizePhotoSlots(prev, slots));
     setPantPhotoUris((prev) => resizePhotoSlots(prev, slots));
-  }, [clothCountNum, shirtCountNum, pantCountNum, garmentType, isEditing]);
+  }, [clothCountNum, shirtCountNum, pantCountNum, garmentType]);
 
   useFocusEffect(
     useCallback(() => {
@@ -176,11 +177,24 @@ export default function OrderFormScreen({ navigation, route }: AppScreenProps<'O
           const firstItem = orderItems[0];
           const urls = data.design_photo_urls ?? [];
           const half = Math.ceil(urls.length / 2);
-          const rawGarmentType = (firstItem?.garment_type ?? '').toLowerCase();
-          const loadedGarmentType: GarmentType | '' = GARMENT_TYPES.includes(rawGarmentType as GarmentType)
-            ? (rawGarmentType as GarmentType)
-            : '';
-          const loadedClothCount = firstItem ? firstItem.cloth_count : data.cloth_count ?? 1;
+          const rawGarmentType = (firstItem?.garment_type ?? '').trim().toLowerCase();
+          // a Shirt + Pant order is stored as one item per garment
+          const countOf = (kind: string) =>
+            orderItems.filter((i) => i.garment_type.trim().toLowerCase() === kind).reduce((sum, i) => sum + Number(i.cloth_count || 0), 0);
+          const loadedShirts = countOf('shirt');
+          const loadedPants = countOf('pant');
+          const hasBoth = loadedShirts > 0 && loadedPants > 0;
+          const loadedGarmentType: GarmentType | '' = hasBoth
+            ? 'both'
+            : GARMENT_TYPES.includes(rawGarmentType as GarmentType)
+              ? (rawGarmentType as GarmentType)
+              : '';
+          const loadedClothCount = hasBoth ? loadedShirts + loadedPants : firstItem ? firstItem.cloth_count : data.cloth_count ?? 1;
+          if (hasBoth) {
+            setShirtCount(String(loadedShirts));
+            setPantCount(String(loadedPants));
+          }
+          setAssignedStaffId(data.assigned_staff_id ?? '');
           const slots = Math.max(1, loadedClothCount);
           setCustomerId(data.customer_id ?? '');
           setGarmentType(loadedGarmentType);
@@ -211,8 +225,9 @@ export default function OrderFormScreen({ navigation, route }: AppScreenProps<'O
   );
 
   const loadCustomers = useCallback(async () => {
-    const customerRows = await customersRepo.list(shop.id);
+    const [customerRows, staffRows] = await Promise.all([customersRepo.list(shop.id), staffRepo.list(shop.id, { activeOnly: true })]);
     setCustomers(customerRows.map((c) => ({ label: c.name, value: c.id })));
+    setStaffOptions(staffRows.map((m) => ({ label: m.name, value: m.id })));
     setCustomersLoaded(true);
   }, [shop.id]);
 
@@ -224,19 +239,22 @@ export default function OrderFormScreen({ navigation, route }: AppScreenProps<'O
 
   const [customerMeasurementProfile, setCustomerMeasurementProfile] = useState<Tables<'customer_measurements'> | null>(null);
 
-  useEffect(() => {
-    if (!customerId) {
-      setCustomerMeasurementProfile(null);
-      return;
-    }
-    let active = true;
-    void customerMeasurementsRepo.getByCustomer(customerId).then((profile) => {
-      if (active) setCustomerMeasurementProfile(profile);
-    });
-    return () => {
-      active = false;
-    };
-  }, [customerId]);
+  // Re-read on every focus, so measurements edited on the measurement page show up when you return here.
+  useFocusEffect(
+    useCallback(() => {
+      if (!customerId) {
+        setCustomerMeasurementProfile(null);
+        return;
+      }
+      let active = true;
+      void customerMeasurementsRepo.getByCustomer(customerId).then((profile) => {
+        if (active) setCustomerMeasurementProfile(profile);
+      });
+      return () => {
+        active = false;
+      };
+    }, [customerId])
+  );
 
   const goNext = () => {
     if (step === 0 && !customerId) {
@@ -277,14 +295,25 @@ export default function OrderFormScreen({ navigation, route }: AppScreenProps<'O
     return urls;
   };
 
-  const buildItem = () => [
-    {
-      garment_type: garmentType ? GARMENT_TYPE_LABELS[garmentType] : t('form.defaultGarmentType'),
-      cloth_count: clothCountNum || 1,
-      unit_price: totalAmountNum,
-      notes: notes.trim() || null,
-    },
-  ];
+  const buildItem = () => {
+    const noteText = notes.trim() || null;
+    if (garmentType === 'both' && shirtCountNum > 0 && pantCountNum > 0) {
+      // the amount and note ride on the first line so totals still add up
+      return [
+        { garment_type: 'Shirt', cloth_count: shirtCountNum, unit_price: totalAmountNum, notes: noteText },
+        { garment_type: 'Pant', cloth_count: pantCountNum, unit_price: 0, notes: null },
+      ];
+    }
+    return [
+      {
+        garment_type:
+          garmentType === 'shirt' ? 'Shirt' : garmentType === 'pant' ? 'Pant' : garmentType ? GARMENT_TYPE_LABELS[garmentType] : t('form.defaultGarmentType'),
+        cloth_count: clothCountNum || 1,
+        unit_price: totalAmountNum,
+        notes: noteText,
+      },
+    ];
+  };
 
   const handleUpdate = async () => {
     if (!customerId || !orderId) {
@@ -303,6 +332,7 @@ export default function OrderFormScreen({ navigation, route }: AppScreenProps<'O
         delivery_date: deliveryDate ? deliveryDate.toISOString().slice(0, 10) : null,
         priority,
         bill_book_number: billBookNumber.trim() || null,
+        assigned_staff_id: assignedStaffId || null,
       });
       await ordersRepo.replaceItems(orderId, shop.id, buildItem());
 
@@ -358,6 +388,7 @@ export default function OrderFormScreen({ navigation, route }: AppScreenProps<'O
           delivery_date: deliveryDate ? deliveryDate.toISOString().slice(0, 10) : null,
           priority,
           bill_book_number: billBookNumber.trim() || null,
+          assigned_staff_id: assignedStaffId || null,
           total_amount: totalAmountValue,
           paid_amount: paidAmountNum,
           payment_mode: paymentMode || null,
@@ -474,7 +505,7 @@ export default function OrderFormScreen({ navigation, route }: AppScreenProps<'O
         value={garmentType}
         onChange={(v) => {
           setGarmentType(v as GarmentType);
-          if (!isEditing && v === 'both') {
+          if (v === 'both') {
             if (!shirtCountNum) setShirtCount('1');
             if (!pantCountNum) setPantCount('1');
           }
@@ -485,7 +516,7 @@ export default function OrderFormScreen({ navigation, route }: AppScreenProps<'O
   );
 
   const quantityField =
-    !isEditing && garmentType === 'both' ? (
+    garmentType === 'both' ? (
       <View style={{ flexDirection: 'row', gap: 12 }}>
         <View style={{ flex: 1, minWidth: 0 }}>
           <DSQuantity label={t('form.shirtQuantity')} value={shirtCountNum} onChange={(n) => setShirtCount(String(n))} />
@@ -546,6 +577,18 @@ export default function OrderFormScreen({ navigation, route }: AppScreenProps<'O
     />
   );
 
+  const staffField =
+    staffOptions.length > 0 ? (
+      <DSSelect
+        label={t('form.assignStaff')}
+        value={assignedStaffId}
+        onChange={setAssignedStaffId}
+        options={[{ label: t('form.noStaff'), value: '' }, ...staffOptions]}
+      />
+    ) : (
+      <Text style={{ fontFamily: typography.family.regular, fontSize: 13, lineHeight: 19, color: colors.textMuted }}>{t('form.noStaffYet')}</Text>
+    );
+
   const billBookField = (
     <DSInput label={t('form.billBookNumber')} placeholder={t('form.billBookPlaceholder')} value={billBookNumber} onChangeText={setBillBookNumber} />
   );
@@ -580,6 +623,7 @@ export default function OrderFormScreen({ navigation, route }: AppScreenProps<'O
           {pantPhotos}
           {dateField}
           {billBookField}
+          {staffField}
           <Text style={{ fontFamily: f.regular, fontSize: 13, lineHeight: 19, color: colors.textMuted }}>{t('form.billingNotice')}</Text>
         </DSFormScreen>
         {quickAddSheet}
@@ -593,7 +637,7 @@ export default function OrderFormScreen({ navigation, route }: AppScreenProps<'O
   const STEP_TITLE_KEYS = ['whoWhat', 'photos', 'deliveryPayment'] as const;
   const groups = groupMeasurements(customerMeasurementProfile?.measurements);
   const openMeasurements = () =>
-    navigation.navigate('CustomersTab' as any, { screen: 'MeasurementForm', params: { customerId } });
+    navigation.navigate('MeasurementForm', { customerId });
 
   const measurementsCard = customerId ? (
     customerMeasurementProfile ? (
@@ -705,6 +749,7 @@ export default function OrderFormScreen({ navigation, route }: AppScreenProps<'O
               <Text style={{ fontFamily: f.regular, fontSize: 13, color: colors.textMuted, marginTop: -8 }}>{t('form.deliverySuggested')}</Text>
             ) : null}
             {billBookField}
+            {staffField}
 
             {/* Payment merged into the delivery step — neither had enough on it to justify its own screen, and both are optional. */}
             <View style={{ height: 1, backgroundColor: colors.borderSubtle }} />

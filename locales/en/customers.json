@@ -90,7 +90,6 @@
     "phonePlaceholder": "10-digit phone number",
     "phoneRequired": "Phone number is required",
     "phoneInvalid": "Enter a valid 10-digit phone number",
-    "phoneValid": "✓ Looks good",
     "addressLabel": "Address",
     "addressPlaceholder": "Address",
     "bookNumberLabel": "Client No.",

@@ -101,7 +101,7 @@
     "priority": "प्राथमिकता",
     "priorityNormal": "सामान्य",
     "priorityUrgent": "अत्यावश्यक",
-    "assignStaff": "स्टाफ नियुक्त करें",
+    "assignStaff": "स्टाफ चुनें (वैकल्पिक)",
     "selectTailor": "दर्जी चुनें",
     "billBookNumber": "बिल बुक नंबर",
     "billBookPlaceholder": "उदा. BB-104",
@@ -139,7 +139,9 @@
     "measurementsMissingHint": "माप एक बार जोड़ें और सभी ऑर्डर में दोबारा इस्तेमाल करें।",
     "addMeasurements": "माप जोड़ें",
     "noResults": "कोई मिलान नहीं",
-    "confirm": "पुष्टि करें"
+    "confirm": "पुष्टि करें",
+    "noStaff": "कोई स्टाफ नहीं",
+    "noStaffYet": "अभी कोई स्टाफ नहीं जोड़ा गया। आप अधिक → स्टाफ प्रबंधन से स्टाफ जोड़ सकते हैं।"
   },
   "detail": {
     "pantPieces": "पैंट के टुकड़े",
@@ -205,7 +207,15 @@
     },
     "tokenBadge": "टोकन #{{number}}",
     "deliveryBadge": "डिलीवरी {{date}}",
-    "inProgress": "चालू है"
+    "inProgress": "चालू है",
+    "addPayment": "भुगतान जोड़ें",
+    "addPaymentTitle": "भुगतान जोड़ें",
+    "addPaymentMessage": "बकाया: {{amount}}। ग्राहक अभी जो रकम दे रहा है वह दर्ज करें।",
+    "addPaymentAmount": "मिली रकम",
+    "addPaymentConfirm": "भुगतान सहेजें",
+    "addPaymentInvalid": "0 से अधिक रकम दर्ज करें",
+    "addPaymentTooMuch": "रकम बकाया ({{amount}}) से ज़्यादा नहीं हो सकती",
+    "addPaymentDone": "{{amount}} का भुगतान जोड़ा गया"
   },
   "list": {
     "title": "ऑर्डर",

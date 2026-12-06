@@ -146,5 +146,19 @@
     "title": "AI Assistant",
     "subtitle": "Ask anything or get things done",
     "placeholder": "How can I help you?"
+  },
+  "aiComingSoon": {
+    "title": "AI Assistant",
+    "badge": "Coming soon",
+    "heading": "Your AI Assistant is on the way",
+    "description": "We're building a voice assistant that can add clients, create orders and answer questions about your shop. It isn't ready yet.",
+    "formTitle": "Tell us what you want it to do",
+    "label": "Your idea or request",
+    "placeholder": "For example: add an order just by speaking, send reminders to clients…",
+    "submit": "Send to team",
+    "success": "Thank you! We've received your request.",
+    "sendAnother": "Send another",
+    "errorShort": "Please write at least 3 characters",
+    "errorSend": "Could not send. Check your internet and try again."
   }
 }

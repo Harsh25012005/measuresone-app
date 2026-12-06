@@ -19,7 +19,7 @@ import {
   customerMeasurementsRepo,
 } from '../../lib/data/repository';
 import { groupMeasurements } from '../../lib/measurementGroups';
-import type { CustomersScreenProps } from '../../navigation/types';
+import type { AppScreenProps } from '../../navigation/types';
 import type { Tables } from '../../lib/database.types';
 
 type Template = Tables<'universal_measurement_templates'>;
@@ -28,7 +28,7 @@ type Field = Tables<'universal_measurement_fields'>;
 export default function MeasurementFormScreen({
   navigation,
   route,
-}: CustomersScreenProps<'MeasurementForm'>) {
+}: AppScreenProps<'MeasurementForm'>) {
   const { customerId } = route.params;
   const { t } = useTranslation('customers');
   const shop = useShop();
@@ -155,9 +155,18 @@ export default function MeasurementFormScreen({
 
   const valueOf = (f: { name: string; key: string; group: string }) => edits[f.key] ?? storedValue(f.name, f.group);
 
+  /** Digits and a single decimal point, with at most 3 digits after it (e.g. 24.245). */
+  const cleanNumber = (text: string) => {
+    const cleaned = text.replace(/[^0-9.]/g, '');
+    const dot = cleaned.indexOf('.');
+    if (dot < 0) return cleaned;
+    const whole = cleaned.slice(0, dot);
+    const decimals = cleaned.slice(dot + 1).replace(/\./g, '').slice(0, 3);
+    return `${whole}.${decimals}`;
+  };
+
   const handleValueChange = (key: string, text: string) => {
-    // Keep only numeric and decimal
-    setEdits((prev) => ({ ...prev, [key]: text.replace(/[^0-9.]/g, '') }));
+    setEdits((prev) => ({ ...prev, [key]: cleanNumber(text) }));
   };
 
   const handleSave = async () => {

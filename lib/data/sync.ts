@@ -27,6 +27,7 @@ const ENTITY_COLUMNS: Record<SyncedEntity, string[]> = {
   universal_measurement_templates: ['id', 'shop_id', 'template_name', 'sort_order', 'created_at', 'updated_at'],
   universal_measurement_fields: ['id', 'template_id', 'field_name', 'sort_order', 'created_at'],
   customer_measurements: ['id', 'customer_id', 'template_id', 'measurements', 'created_at', 'updated_at'],
+  staff_work_entries: ['id', 'shop_id', 'staff_id', 'work_date', 'work_type', 'quantity', 'rate_applied', 'created_at'],
 };
 
 // order_items, payments and universal_measurement_fields have no updated_at column server-side — fall back
@@ -41,6 +42,7 @@ const WATERMARK_COLUMN: Record<SyncedEntity, string> = {
   universal_measurement_templates: 'updated_at',
   universal_measurement_fields: 'created_at',
   customer_measurements: 'updated_at',
+  staff_work_entries: 'created_at',
 };
 
 function toSqliteValue(v: unknown): string | number | null {
@@ -114,36 +116,53 @@ async function applyEntity({ entity, meta, data }: Fetched) {
   );
 }
 
+/** Postgres "foreign key violation": the row an operation points at isn't on the server (yet). */
+const FOREIGN_KEY_VIOLATION = '23503';
+
 async function pushPendingOps() {
   const db = await getDb();
-  const ops = await db.getAllAsync<{ op_id: string; entity: string; row_id: string; op_type: string; payload: string }>(
-    'select * from pending_ops order by created_at asc'
-  );
 
-  for (const op of ops) {
-    const payload = JSON.parse(op.payload);
-    const table = op.entity as SyncedEntity;
-    try {
-      if (op.op_type === 'insert') {
-        const { error } = await supabase.from(table).insert(payload);
-        if (error) throw error;
-      } else if (op.op_type === 'delete') {
-        const { error } = await supabase.from(table).delete().eq('id', payload.id);
-        if (error) throw error;
-      } else {
-        const { id, ...rest } = payload;
-        const { error } = await supabase.from(table).update(rest).eq('id', id);
-        if (error) throw error;
+  // Up to two passes. An operation can fail only because the row it depends on is still waiting
+  // further back in the queue (an order's items ahead of the order); the second pass sends those
+  // once their parent has gone through. Any other failure (offline, permissions) stops the run so
+  // operations are never sent out of order.
+  for (let pass = 0; pass < 2; pass++) {
+    const ops = await db.getAllAsync<{ op_id: string; entity: string; row_id: string; op_type: string; payload: string }>(
+      'select * from pending_ops order by created_at asc'
+    );
+    if (ops.length === 0) return;
+
+    let sentAny = false;
+    let skippedForParent = false;
+
+    for (const op of ops) {
+      const payload = JSON.parse(op.payload);
+      const table = op.entity as SyncedEntity;
+      try {
+        if (op.op_type === 'insert') {
+          const { error } = await supabase.from(table).insert(payload);
+          if (error) throw error;
+        } else if (op.op_type === 'delete') {
+          const { error } = await supabase.from(table).delete().eq('id', payload.id);
+          if (error) throw error;
+        } else {
+          const { id, ...rest } = payload;
+          const { error } = await supabase.from(table).update(rest).eq('id', id);
+          if (error) throw error;
+        }
+        await db.runAsync('delete from pending_ops where op_id = ?', [op.op_id]);
+        sentAny = true;
+      } catch (err) {
+        console.warn('[sync] push failed, will retry on next sync:', table, op.op_id, err);
+        if ((err as { code?: string } | null)?.code === FOREIGN_KEY_VIOLATION) {
+          skippedForParent = true;
+          continue;
+        }
+        return;
       }
-      await db.runAsync('delete from pending_ops where op_id = ?', [op.op_id]);
-    } catch (err) {
-      // Leave the op queued and stop pushing further ops for this run — later
-      // ops may depend on this one (e.g. an order_item referencing an order
-      // that hasn't landed yet), so preserving order matters more than
-      // draining the queue eagerly.
-      console.warn('[sync] push failed, will retry on next sync:', table, op.op_id, err);
-      break;
     }
+
+    if (!skippedForParent || !sentAny) return;
   }
 }
 

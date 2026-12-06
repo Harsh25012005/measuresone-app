@@ -30,7 +30,6 @@ export default function CustomerFormScreen({ navigation, route }: CustomersScree
   const [loading, setLoading] = useState(false);
   const [createdId, setCreatedId] = useState<string | null>(null);
 
-  const phoneDigits = phone.trim().replace(/\D/g, '');
   const [fetching, setFetching] = useState(isEditing);
 
   const load = useCallback(async () => {
@@ -145,7 +144,6 @@ export default function CustomerFormScreen({ navigation, route }: CustomersScree
             placeholder={t('form.phonePlaceholder')}
             keyboardType="phone-pad"
             error={phoneError}
-            helper={!phoneError && phoneDigits.length === 10 ? t('form.phoneValid') : undefined}
           />
           <DSInput
             kind="textarea"

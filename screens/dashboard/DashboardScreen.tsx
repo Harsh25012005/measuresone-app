@@ -32,6 +32,7 @@ import { haptics } from '../../lib/haptics';
 import { hasSeenProductTour, isNewShop, markProductTourSeen } from '../../lib/productTour';
 import { supabase } from '../../lib/supabase';
 import { buildAlerts } from '../../lib/alerts';
+import { getReadAlertIds } from '../../lib/alertsRead';
 import { useShop } from '../../context/AuthContext';
 import { useProductTour } from '../../context/ProductTourContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -172,7 +173,10 @@ export default function DashboardScreen({ navigation }: DashboardScreenProps<'Da
   const load = useCallback(async () => {
     try {
       const { localDate } = todayRange();
-      void buildAlerts(shop.id).then((a) => setAlertCount(a.length)).catch(() => undefined);
+      // the bell shows only reminders not yet seen on the Notifications page
+      void Promise.all([buildAlerts(shop.id), getReadAlertIds(shop.id)])
+        .then(([a, read]) => setAlertCount(a.filter((x) => !read.has(x.id)).length))
+        .catch(() => undefined);
 
       // Everything reads from the local-first mirror (same one every
       // create/order/payment flow writes through) rather than Supabase

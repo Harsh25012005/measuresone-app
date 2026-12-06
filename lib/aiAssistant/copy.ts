@@ -52,6 +52,12 @@ type Copy = {
   orderAsk: (num: string, total: string, paid: string) => string;
   askClientNumber: string;
   askPieces: string;
+  askDelivery: (suggested: string) => string;
+  deliverySet: (date: string) => string;
+  deliveryRetry: string;
+  /** Quick answers for the delivery-date question: suggested date, tomorrow, open the calendar. */
+  chipDelivery: string[];
+  pickDateTitle: string;
   changeMeasure: (name: string) => string;
   noMeasureAdd: (name: string) => string;
   askMeasureNow: string;
@@ -139,6 +145,11 @@ const EN: Copy = {
   chipPayMode: ['Cash','UPI'],
   orderAsk: (num, t, paid) => `Order #${num} created. Total ${t}.${paid ? ` Received ${paid}.` : ''} Send it on WhatsApp?`,
   askPieces: "How many pieces? Say shirts, pants or pairs.",
+  askDelivery: (d) => `Which day should it be delivered? I suggest ${d}. Pick a date on the calendar, or say it.`,
+  deliverySet: (d) => `Delivery is set for ${d}.`,
+  deliveryRetry: "Sorry, I didn't get the date. Say it like tomorrow, in 3 days or 15 November, or pick it on the calendar.",
+  chipDelivery: ['Suggested date', 'Tomorrow', 'Pick on calendar'],
+  pickDateTitle: 'Delivery date',
   changeMeasure: (n) => `Do you want to change ${n}'s measurements?`,
   noMeasureAdd: (n) => `${n} has no measurements saved. Add them now?`,
 };
@@ -207,6 +218,11 @@ const GU: Copy = {
   chipPayMode: ['રોકડ','UPI'],
   orderAsk: (num, t, paid) => `ઓર્ડર #${num} બની ગયો છે. કુલ રકમ ${t}.${paid ? ` ${paid} મળ્યા.` : ''} WhatsApp પર મોકલું?`,
   askPieces: "કેટલા કપડાં છે? શર્ટ, પેન્ટ કે જોડ બોલો.",
+  askDelivery: (d) => `ડિલિવરી કયા દિવસે કરવી છે? મારું સૂચન ${d} છે. કૅલેન્ડરમાં તારીખ પસંદ કરો અથવા બોલો.`,
+  deliverySet: (d) => `ડિલિવરી ${d} ના રોજ નક્કી થઈ.`,
+  deliveryRetry: 'તારીખ સમજાઈ નહીં. જેમ કે કાલે, ૩ દિવસમાં અથવા ૧૫ નવેમ્બર બોલો, અથવા કૅલેન્ડરમાંથી પસંદ કરો.',
+  chipDelivery: ['સૂચવેલ તારીખ', 'કાલે', 'કૅલેન્ડરમાંથી પસંદ કરો'],
+  pickDateTitle: 'ડિલિવરીની તારીખ',
   changeMeasure: (n) => `${n} નું માપ બદલવું છે?`,
   noMeasureAdd: (n) => `${n} નું માપ સેવ નથી. હમણાં ઉમેરીએ?`,
 };
@@ -275,6 +291,11 @@ const HI: Copy = {
   chipPayMode: ['नकद','UPI'],
   orderAsk: (num, t, paid) => `ऑर्डर #${num} बन गया। कुल रकम ${t}।${paid ? ` ${paid} मिले।` : ''} WhatsApp पर भेजूं?`,
   askPieces: "कितने कपड़े हैं? शर्ट, पैंट या जोड़ी बोलें।",
+  askDelivery: (d) => `डिलीवरी किस दिन करनी है? मेरा सुझाव ${d} है। कैलेंडर में तारीख चुनें या बोलें।`,
+  deliverySet: (d) => `डिलीवरी ${d} को तय हुई।`,
+  deliveryRetry: 'तारीख समझ नहीं आई। जैसे कल, 3 दिन में या 15 नवंबर बोलें, या कैलेंडर से चुनें।',
+  chipDelivery: ['सुझाई तारीख', 'कल', 'कैलेंडर से चुनें'],
+  pickDateTitle: 'डिलीवरी की तारीख',
   changeMeasure: (n) => `${n} का माप बदलना है?`,
   noMeasureAdd: (n) => `${n} का माप सेव नहीं है। अभी जोड़ें?`,
 };

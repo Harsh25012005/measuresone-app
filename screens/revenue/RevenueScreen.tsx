@@ -12,7 +12,7 @@ import { useToast } from '../../components/ui';
 import { useTheme } from '../../context/ThemeContext';
 import { status, typography } from '../../constants/tokens';
 import { supabase } from '../../lib/supabase';
-import { billsRepo, paymentsRepo } from '../../lib/data/repository';
+import { billsRepo, paymentsRepo, staffWorkEntriesRepo } from '../../lib/data/repository';
 import { formatCurrency } from '../../lib/format';
 import { useShop } from '../../context/AuthContext';
 import type { SettingsScreenProps } from '../../navigation/types';
@@ -64,7 +64,7 @@ export default function RevenueScreen({ navigation }: SettingsScreenProps<'Reven
       const [payments, pendingByCustomer, workRes] = await Promise.all([
         paymentsRepo.listForShop(shop.id),
         billsRepo.pendingBalanceByCustomer(shop.id),
-        supabase.from('staff_work_entries').select('quantity, rate_applied'),
+        staffWorkEntriesRepo.listForShop(shop.id),
       ]);
 
       const now = new Date();
@@ -98,7 +98,7 @@ export default function RevenueScreen({ navigation }: SettingsScreenProps<'Reven
 
       const outstanding = Object.values(pendingByCustomer).reduce((s, v) => s + v, 0);
 
-      const staffCost = (workRes.data ?? []).reduce(
+      const staffCost = workRes.reduce(
         (s, w) => s + Number(w.quantity ?? 0) * Number(w.rate_applied ?? 0),
         0
       );

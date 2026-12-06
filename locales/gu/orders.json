@@ -101,7 +101,7 @@
     "priority": "પ્રાયોરિટી",
     "priorityNormal": "સામાન્ય",
     "priorityUrgent": "તાત્કાલિક",
-    "assignStaff": "સ્ટાફ સોંપો",
+    "assignStaff": "સ્ટાફ પસંદ કરો (વૈકલ્પિક)",
     "selectTailor": "દરજી પસંદ કરો",
     "billBookNumber": "બિલ બુક નંબર",
     "billBookPlaceholder": "દા.ત. BB-104",
@@ -139,7 +139,9 @@
     "measurementsMissingHint": "માપ એકવાર ઉમેરો અને બધા ઓર્ડરમાં ફરી વાપરો.",
     "addMeasurements": "માપ ઉમેરો",
     "noResults": "કોઈ મેળ નથી",
-    "confirm": "પુષ્ટિ કરો"
+    "confirm": "પુષ્ટિ કરો",
+    "noStaff": "કોઈ સ્ટાફ નથી",
+    "noStaffYet": "હજી કોઈ સ્ટાફ ઉમેર્યો નથી. તમે વધુ → સ્ટાફ મેનેજમેન્ટમાંથી સ્ટાફ ઉમેરી શકો છો."
   },
   "detail": {
     "pantPieces": "પેન્ટના ટુકડા",
@@ -205,7 +207,15 @@
     },
     "tokenBadge": "ટોકન #{{number}}",
     "deliveryBadge": "ડિલિવરી {{date}}",
-    "inProgress": "ચાલુ છે"
+    "inProgress": "ચાલુ છે",
+    "addPayment": "ચુકવણી ઉમેરો",
+    "addPaymentTitle": "ચુકવણી ઉમેરો",
+    "addPaymentMessage": "બાકી રકમ: {{amount}}. ગ્રાહક હમણાં જે રકમ આપે છે તે દાખલ કરો.",
+    "addPaymentAmount": "મળેલી રકમ",
+    "addPaymentConfirm": "ચુકવણી સાચવો",
+    "addPaymentInvalid": "0 કરતાં વધુ રકમ દાખલ કરો",
+    "addPaymentTooMuch": "રકમ બાકી રકમ ({{amount}}) કરતાં વધુ ન હોઈ શકે",
+    "addPaymentDone": "{{amount}} ની ચુકવણી ઉમેરાઈ"
   },
   "list": {
     "title": "ઓર્ડરો",

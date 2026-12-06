@@ -91,7 +91,7 @@
     "priority": "Priority",
     "priorityNormal": "Normal",
     "priorityUrgent": "Urgent",
-    "assignStaff": "Assign Staff",
+    "assignStaff": "Assign staff (optional)",
     "selectTailor": "Select tailor",
     "billBookNumber": "Bill Book Number",
     "billBookPlaceholder": "e.g. BB-104",
@@ -126,7 +126,9 @@
     "measurementsMissingHint": "Add measurements once and reuse them across all orders.",
     "addMeasurements": "Add measurements",
     "noResults": "No matches",
-    "confirm": "Confirm"
+    "confirm": "Confirm",
+    "noStaff": "No staff assigned",
+    "noStaffYet": "No staff added yet. You can add staff from More → Staff Management."
   },
   "detail": {
     "pantPieces": "Pant pieces",
@@ -182,7 +184,15 @@
       "completionBody": "Hi {{customerName}}, your order #{{orderNumber}} at {{shopName}} is complete and ready for pickup. Thank you!",
       "reminderPaymentBody": "Hi {{customerName}}, a gentle reminder that {{amount}} is still pending on your order #{{orderNumber}} at {{shopName}}. Please clear it at your convenience. Thank you!"
     },
-    "inProgress": "In progress"
+    "inProgress": "In progress",
+    "addPayment": "Add payment",
+    "addPaymentTitle": "Add payment",
+    "addPaymentMessage": "Balance due: {{amount}}. Enter the amount the customer is paying now.",
+    "addPaymentAmount": "Amount received",
+    "addPaymentConfirm": "Save payment",
+    "addPaymentInvalid": "Enter an amount greater than 0",
+    "addPaymentTooMuch": "Amount can't be more than the balance ({{amount}})",
+    "addPaymentDone": "{{amount}} payment added"
   },
   "list": {
     "title": "Orders",

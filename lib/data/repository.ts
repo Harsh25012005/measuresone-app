@@ -213,12 +213,13 @@ export const staffRepo = {
     }
 
     try {
-      await supabase.from('staff_work_entries').delete().eq('staff_id', id);
       await supabase.from('staff_orders').delete().eq('staff_id', id);
     } catch {
       // Non-fatal — orphaned bookkeeping rows aren't worth blocking the delete over.
     }
 
+    // the server removes a staff member's work entries with the staff row (ON DELETE CASCADE)
+    await db.runAsync('delete from staff_work_entries where staff_id = ?', [id]);
     await db.runAsync('delete from staff where id = ?', [id]);
     await enqueueOp('staff', id, 'delete', { id });
     kickSync(shopId);
@@ -338,6 +339,9 @@ export const ordersRepo = {
             row.created_at, row.updated_at,
           ]
         );
+        // Queued before the line items: the server rejects an item whose order isn't there yet, and one
+        // rejected operation used to hold up everything queued behind it.
+        await enqueueOp('orders', row.id, 'insert', { ...row, design_photo_urls: row.design_photo_urls });
         for (const item of items) {
           const itemId = Crypto.randomUUID();
           const itemRow = {
@@ -360,7 +364,6 @@ export const ordersRepo = {
       })
     );
 
-    await enqueueOp('orders', row.id, 'insert', { ...row, design_photo_urls: row.design_photo_urls });
     kickSync(shopId);
     return row;
   },
@@ -616,6 +619,57 @@ export const paymentsRepo = {
     const db = await getDb();
     const rows = await db.getAllAsync<Record<string, unknown>>('select * from payments where shop_id = ? order by payment_date desc', [shopId]);
     return rows.map((r) => fromSqlite<Tables<'payments'>>(r));
+  },
+};
+
+// ---------------------------------------------------------------------------
+// Staff work entries (per-piece work logged for a staff member)
+// ---------------------------------------------------------------------------
+
+export type WorkEntryInput = {
+  staff_id: string;
+  work_date: string;
+  work_type: Tables<'staff_work_entries'>['work_type'];
+  quantity: number;
+  rate_applied: number;
+};
+
+/**
+ * Written locally and queued like every other record. That keeps the order right: a staff member
+ * created a moment ago is pushed to the server before the entries that point at it, so saving an
+ * entry no longer fails with a foreign-key error while the new staff row is still waiting to sync.
+ */
+export const staffWorkEntriesRepo = {
+  async listForStaff(staffId: string): Promise<Tables<'staff_work_entries'>[]> {
+    const db = await getDb();
+    const rows = await db.getAllAsync<Record<string, unknown>>(
+      'select * from staff_work_entries where staff_id = ? order by work_date desc, created_at desc',
+      [staffId]
+    );
+    return rows.map((r) => fromSqlite<Tables<'staff_work_entries'>>(r));
+  },
+
+  async listForShop(shopId: string): Promise<Tables<'staff_work_entries'>[]> {
+    const db = await getDb();
+    const rows = await db.getAllAsync<Record<string, unknown>>('select * from staff_work_entries where shop_id = ?', [shopId]);
+    return rows.map((r) => fromSqlite<Tables<'staff_work_entries'>>(r));
+  },
+
+  async createMany(shopId: string, inputs: WorkEntryInput[]): Promise<Tables<'staff_work_entries'>[]> {
+    const db = await getDb();
+    const created_at = nowIso();
+    const out: Tables<'staff_work_entries'>[] = [];
+    for (const input of inputs) {
+      const row: Tables<'staff_work_entries'> = { id: Crypto.randomUUID(), shop_id: shopId, created_at, ...input };
+      await db.runAsync(
+        'insert into staff_work_entries (id, shop_id, staff_id, work_date, work_type, quantity, rate_applied, created_at) values (?,?,?,?,?,?,?,?)',
+        [row.id, row.shop_id, row.staff_id, row.work_date, row.work_type, row.quantity, row.rate_applied, row.created_at]
+      );
+      await enqueueOp('staff_work_entries', row.id, 'insert', row);
+      out.push(row);
+    }
+    kickSync(shopId);
+    return out;
   },
 };
 

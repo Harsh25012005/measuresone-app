@@ -168,11 +168,11 @@ export function DSAiAssistant({
 }
 
 const styles = StyleSheet.create({
-  banner: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 9999, overflow: 'hidden', paddingVertical: 14, paddingLeft: 24, paddingRight: 16 },
+  banner: { flexDirection: 'row', alignItems: 'center', gap: 12, borderRadius: 9999, overflow: 'hidden', paddingVertical: 12, paddingLeft: 24, paddingRight: 16 },
   card: { borderRadius: 24, overflow: 'hidden', padding: 16, gap: 12 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
-  title: { fontFamily: f.semibold, fontSize: 20, lineHeight: 27, color: '#FFFFFF', letterSpacing: -0.6 },
-  subtitle: { fontFamily: f.medium, fontSize: 14, lineHeight: 16, color: '#7B7B7B', letterSpacing: -0.14 },
+  title: { fontFamily: f.semibold, fontSize: 20, lineHeight: 32, paddingVertical: 1, color: '#FFFFFF', letterSpacing: -0.6 },
+  subtitle: { fontFamily: f.medium, fontSize: 14, lineHeight: 22, paddingVertical: 1, color: '#7B7B7B', letterSpacing: -0.14 },
   input: {
     flexDirection: 'row',
     alignItems: 'center',

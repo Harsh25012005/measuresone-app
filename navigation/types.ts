@@ -14,13 +14,14 @@ type SharedOrderRoutes = {
   OrderDetail: { orderId: string };
   BillForm: { orderId?: string; customerId?: string } | undefined;
   BillDetail: { billId: string };
+  /** Opened from the order form too, so saving returns to the order instead of the client page. */
+  MeasurementForm: { customerId: string };
 };
 
 export type CustomersStackParamList = SharedOrderRoutes & {
   CustomerList: undefined;
   CustomerDetail: { customerId: string; initialTab?: 'info' | 'orders' | 'bills' };
   CustomerForm: { customerId?: string } | undefined;
-  MeasurementForm: { customerId: string };
 };
 
 export type OrdersStackParamList = SharedOrderRoutes & {

@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { StyleSheet, Text, TextInput, View, type TextInputProps } from 'react-native';
+import { useEnsureFieldVisible } from './KeyboardAware';
 import { Pressable } from './Pressable';
 import Animated, {
   FadeInDown,
@@ -144,6 +145,7 @@ export function DSInput({
   autoCapitalize,
 }: DSInputProps) {
   const { colors } = useTheme();
+  const ensureVisible = useEnsureFieldVisible();
   const [focused, setFocused] = useState(false);
   const [hidden, setHidden] = useState(true);
   const isFocused = focused || !!forceFocus;
@@ -186,7 +188,10 @@ export function DSInput({
         autoCapitalize={autoCapitalize ?? (kind === 'password' ? 'none' : undefined)}
         placeholder={kind === 'search' ? (placeholder ?? label) : isFocused ? placeholder : undefined}
         placeholderTextColor={colors.textFaint}
-        onFocus={() => setFocused(true)}
+        onFocus={() => {
+          setFocused(true);
+          ensureVisible();
+        }}
         onBlur={() => setFocused(false)}
         style={[
           styles.input,

@@ -1,5 +1,6 @@
 import { type ReactNode } from 'react';
-import { KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { KeyboardAwareScroll, useKeyboardHeight } from './KeyboardAware';
 import { StatusBar } from 'expo-status-bar';
 import Animated, { FadeIn, useAnimatedStyle, useSharedValue, withSpring } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -145,22 +146,20 @@ export function DSFormScreen({
 }: Omit<DSScreenProps, 'headerExtra'> & { /** Pinned under the scrolling form (primary actions). */ footer?: ReactNode }) {
   const { colors } = useTheme();
   const insets = useSafeAreaInsets();
+  const keyboard = useKeyboardHeight();
   return (
     <DSScreen title={title} subtitle={subtitle} onBack={onBack} actions={actions}>
-      <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView
-          contentContainerStyle={{ padding: 20, paddingTop: 28, paddingBottom: 60, gap: 20 }}
-          keyboardShouldPersistTaps="handled"
-          showsVerticalScrollIndicator={false}
-        >
+      {/* the whole body (form + pinned footer) rises by the keyboard's height */}
+      <View style={{ flex: 1, paddingBottom: keyboard }}>
+        <KeyboardAwareScroll contentContainerStyle={{ padding: 20, paddingTop: 28, paddingBottom: 60, gap: 20 }}>
           {children}
-        </ScrollView>
+        </KeyboardAwareScroll>
         {footer ? (
           <View
             style={{
               paddingHorizontal: 20,
               paddingTop: 12,
-              paddingBottom: insets.bottom + 12,
+              paddingBottom: keyboard > 0 ? 12 : insets.bottom + 12,
               borderTopWidth: StyleSheet.hairlineWidth,
               borderTopColor: colors.borderDefault,
               backgroundColor: colors.bgPage,
@@ -169,7 +168,7 @@ export function DSFormScreen({
             {footer}
           </View>
         ) : null}
-      </KeyboardAvoidingView>
+      </View>
     </DSScreen>
   );
 }

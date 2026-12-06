@@ -11,7 +11,7 @@ import { DSScreen } from '../../components/ds/Screen';
 import { IconPencil, IconPhone, IconPlus, IconShirt, IconTrash } from '../../components/ds/icons';
 import { useToast } from '../../components/ui';
 import { supabase } from '../../lib/supabase';
-import { staffRepo } from '../../lib/data/repository';
+import { staffRepo, staffWorkEntriesRepo } from '../../lib/data/repository';
 import { formatCurrency, formatDate } from '../../lib/format';
 import { useShop } from '../../context/AuthContext';
 import { useTheme } from '../../context/ThemeContext';
@@ -65,15 +65,7 @@ export default function StaffDetailScreen({ navigation, route }: SettingsScreenP
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [staffData, workRes] = await Promise.all([
-        staffRepo.get(staffId),
-        supabase
-          .from('staff_work_entries')
-          .select('*')
-          .eq('staff_id', staffId)
-          .order('work_date', { ascending: false })
-          .order('created_at', { ascending: false }),
-      ]);
+      const [staffData, workRows] = await Promise.all([staffRepo.get(staffId), staffWorkEntriesRepo.listForStaff(staffId)]);
 
       if (!staffData) {
         // Staff member no longer exists (e.g. deleted elsewhere) — leave, but
@@ -84,7 +76,7 @@ export default function StaffDetailScreen({ navigation, route }: SettingsScreenP
       }
 
       setStaff(staffData);
-      setWorkEntries(workRes.data ?? []);
+      setWorkEntries(workRows);
     } catch {
       showToast(t('detail.loadError'), 'error');
       navigation.goBack();

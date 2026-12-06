@@ -1,5 +1,4 @@
-import { supabase } from '../supabase';
-import { billsRepo, customersRepo, ordersRepo, paymentsRepo, staffRepo } from '../data/repository';
+import { billsRepo, customersRepo, ordersRepo, paymentsRepo, staffRepo, staffWorkEntriesRepo } from '../data/repository';
 import { formatCurrency } from '../format';
 import { findCustomerMatches } from './gujaratiNlu';
 import type { Lang, QueryTopic } from './intents';
@@ -21,9 +20,9 @@ export async function loadSnapshot(shopId: string): Promise<Snapshot> {
     paymentsRepo.listForShop(shopId),
     customersRepo.list(shopId),
     staffRepo.list(shopId),
-    supabase.from('staff_work_entries').select('quantity, rate_applied'),
+    staffWorkEntriesRepo.listForShop(shopId),
   ]);
-  const staffCost = (work.data ?? []).reduce((sum, w) => sum + Number(w.quantity ?? 0) * Number(w.rate_applied ?? 0), 0);
+  const staffCost = work.reduce((sum, w) => sum + Number(w.quantity ?? 0) * Number(w.rate_applied ?? 0), 0);
   return { orders, bills, payments, customers, staff, staffCost };
 }
 

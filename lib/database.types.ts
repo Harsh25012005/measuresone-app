@@ -14,6 +14,35 @@ export type Database = {
   }
   public: {
     Tables: {
+      ai_assistant_requests: {
+        Row: {
+          created_at: string
+          id: string
+          message: string
+          shop_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          message: string
+          shop_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          message?: string
+          shop_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ai_assistant_requests_shop_id_fkey"
+            columns: ["shop_id"]
+            isOneToOne: false
+            referencedRelation: "shops"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       bills: {
         Row: {
           created_at: string
@@ -269,47 +298,6 @@ export type Database = {
             columns: ["template_id"]
             isOneToOne: false
             referencedRelation: "universal_measurement_templates"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      measurement_field_definitions: {
-        Row: {
-          created_at: string
-          field_key: string
-          garment_type: string
-          id: string
-          input_type: string
-          label: string
-          shop_id: string
-          sort_order: number
-        }
-        Insert: {
-          created_at?: string
-          field_key: string
-          garment_type?: string
-          id?: string
-          input_type?: string
-          label: string
-          shop_id: string
-          sort_order?: number
-        }
-        Update: {
-          created_at?: string
-          field_key?: string
-          garment_type?: string
-          id?: string
-          input_type?: string
-          label?: string
-          shop_id?: string
-          sort_order?: number
-        }
-        Relationships: [
-          {
-            foreignKeyName: "measurement_field_definitions_shop_id_fkey"
-            columns: ["shop_id"]
-            isOneToOne: false
-            referencedRelation: "shops"
             referencedColumns: ["id"]
           },
         ]
@@ -644,45 +632,33 @@ export type Database = {
           address: string | null
           created_at: string
           has_seen_guide: boolean
-          has_tailoring: boolean
           id: string
           logo_url: string | null
-          onboarding_checklist: Json
           owner_id: string
           owner_name: string
           phone: string | null
-          primary_color: string
-          rush_fee_percent: number
           shop_name: string
         }
         Insert: {
           address?: string | null
           created_at?: string
           has_seen_guide?: boolean
-          has_tailoring?: boolean
           id?: string
           logo_url?: string | null
-          onboarding_checklist?: Json
           owner_id: string
           owner_name: string
           phone?: string | null
-          primary_color?: string
-          rush_fee_percent?: number
           shop_name: string
         }
         Update: {
           address?: string | null
           created_at?: string
           has_seen_guide?: boolean
-          has_tailoring?: boolean
           id?: string
           logo_url?: string | null
-          onboarding_checklist?: Json
           owner_id?: string
           owner_name?: string
           phone?: string | null
-          primary_color?: string
-          rush_fee_percent?: number
           shop_name?: string
         }
         Relationships: []

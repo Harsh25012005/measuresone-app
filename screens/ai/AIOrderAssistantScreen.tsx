@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { useKeyboardHeight } from '../../components/ds/KeyboardAware';
+import { DSCalendar } from '../../components/ds/Calendar';
+import { speakAloud, stopSpeaking } from '../../lib/aiAssistant/voice';
+import { formatSpokenDate, parseDeliveryDate, toDateKey } from '../../lib/aiAssistant/dates';
 import { Pressable } from '../../components/ds/Pressable';
 import { StatusBar } from 'expo-status-bar';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
@@ -18,7 +22,6 @@ import Animated, {
   withTiming,
 } from 'react-native-reanimated';
 import { useFocusEffect } from '@react-navigation/native';
-import * as Speech from 'expo-speech';
 import { ExpoSpeechRecognitionModule, useSpeechRecognitionEvent } from 'expo-speech-recognition';
 import { AiOrb } from '../../components/ds/AiAssistant';
 import { DSBottomSheet } from '../../components/ds/BottomSheet';
@@ -48,7 +51,7 @@ import {
 import { detectIntent, type Lang } from '../../lib/aiAssistant/intents';
 import { COPY, TTS_CODE } from '../../lib/aiAssistant/copy';
 import { answerQuery, loadSnapshot, unknownAnswer } from '../../lib/aiAssistant/insights';
-import { applyPayment, buildMeasurementPlan, clientDue, toMeasurements, type MeasurementPlan } from '../../lib/aiAssistant/actions';
+import { applyPayment, buildMeasurementPlan, clientDue, saveGarmentMeasurements, type MeasurementPlan } from '../../lib/aiAssistant/actions';
 import type { DashboardScreenProps } from '../../navigation/types';
 import type { Tables } from '../../lib/database.types';
 
@@ -70,6 +73,7 @@ type Step =
   | 'askGarmentForMeasurement'
   | 'collectMeasurementField'
   | 'askClothCount'
+  | 'askDeliveryDate'
   | 'askTotalAmount'
   | 'askDiscount'
   | 'askPaid'
@@ -111,6 +115,10 @@ type Session = {
   fieldIndex: number;
   clothType: string;
   clothCount: number;
+  /** The date picked for delivery (calendar or spoken); null until chosen. */
+  deliveryDate: Date | null;
+  /** What the shop's workload suggests, offered as the default. */
+  suggestedDelivery: Date | null;
   totalAmount: number;
   discount: number;
   lastOrderNumber: string;
@@ -138,6 +146,8 @@ function newSession(lang: Lang): Session {
     fieldIndex: 0,
     clothType: '',
     clothCount: 0,
+    deliveryDate: null,
+    suggestedDelivery: null,
     totalAmount: 0,
     discount: 0,
     lastOrderNumber: '',
@@ -167,6 +177,8 @@ export default function AIOrderAssistantScreen({ navigation }: DashboardScreenPr
   const { colors } = useTheme();
   const session = useRef<Session>(newSession(appLang));
   const scrollRef = useRef<ScrollView>(null);
+  const keyboard = useKeyboardHeight();
+  const [calendarOpen, setCalendarOpen] = useState(false);
   // Mirrors `step` so speech-recognition callbacks (registered once) see the live value.
   const stepRef = useRef<Step>('greeting');
   stepRef.current = step;
@@ -231,11 +243,7 @@ export default function AIOrderAssistantScreen({ navigation }: DashboardScreenPr
         proceeded = true;
         if (listenAfter) void startListening(lang);
       };
-      Speech.speak(text, {
-        language: opts?.tts ?? TTS_CODE[appLang],
-        onDone: proceed,
-        onError: proceed,
-      });
+      void speakAloud(text, opts?.tts ?? TTS_CODE[appLang], proceed);
       // eslint-disable-next-line react-hooks/exhaustive-deps
     },
     [appendLog, appLang]
@@ -309,11 +317,20 @@ export default function AIOrderAssistantScreen({ navigation }: DashboardScreenPr
   useEffect(() => {
     greet();
     return () => {
-      Speech.stop();
+      stopSpeaking();
       ExpoSpeechRecognitionModule.stop();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  /** Locks in the delivery date, says it back (spoken and on screen), and moves on to the amount. */
+  const chooseDelivery = (date: Date) => {
+    const s = session.current;
+    s.deliveryDate = date;
+    setCalendarOpen(false);
+    setStep('askTotalAmount');
+    speak(`${c.deliverySet(formatSpokenDate(date, appLang))} ${c.askTotal}`);
+  };
 
   const handleUserReply = async (transcript: string) => {
     appendLog({ who: 'user', text: transcript });
@@ -600,11 +617,14 @@ export default function AIOrderAssistantScreen({ navigation }: DashboardScreenPr
         }
 
         // All fields collected — save to the client's measurement profile.
-        await customerMeasurementsRepo.save(shop.id, {
-          customer_id: s.customer!.id,
-          template_id: plan.templateId,
-          measurements: toMeasurements(plan.items, s.fieldValues),
-        });
+        // merged into the profile so re-doing the shirt keeps the pant measurements (and vice versa)
+        await saveGarmentMeasurements(
+          shop.id,
+          s.customer!.id,
+          (s.garmentType as 'Shirt' | 'Pant' | 'Shirt+Pant') || 'Shirt',
+          plan,
+          s.fieldValues
+        );
         if (s.returnToOrder) {
           s.returnToOrder = false;
           setStep('askClothCount');
@@ -621,8 +641,26 @@ export default function AIOrderAssistantScreen({ navigation }: DashboardScreenPr
         const clothType = shirtCount > 0 && pantCount > 0 ? 'Shirt + Pant' : shirtCount > 0 ? 'Shirt' : 'Pant';
         s.clothCount = clothCount || 1;
         s.clothType = clothType;
-        setStep('askTotalAmount');
-        speak(c.askTotal);
+        // delivery date next: offer the suggested one, let the owner pick on the calendar or say it
+        const suggested = await suggestDeliveryDate(shop.id, s.clothCount, null);
+        s.suggestedDelivery = suggested;
+        s.deliveryDate = null;
+        setStep('askDeliveryDate');
+        setCalendarOpen(true);
+        speak(c.askDelivery(formatSpokenDate(suggested, appLang)));
+        return;
+      }
+
+      case 'askDeliveryDate': {
+        const lower = text.trim().toLowerCase();
+        const wantsSuggested =
+          lower === c.chipDelivery[0].toLowerCase() || /^(ok|okay|yes|sure|haan|han|ha|theek|thik|suggest)/.test(lower) || /^(હા|હાં|ઠીક|ठीक|हाँ|हां)/.test(lower);
+        const picked = wantsSuggested ? s.suggestedDelivery : parseDeliveryDate(text);
+        if (!picked) {
+          speak(c.deliveryRetry);
+          return;
+        }
+        chooseDelivery(picked);
         return;
       }
 
@@ -775,7 +813,7 @@ export default function AIOrderAssistantScreen({ navigation }: DashboardScreenPr
     const net = Math.max(s.totalAmount - s.discount, 0);
     const paid = Math.min(s.paid, net);
     const orderNumber = await nextOrderNumber(shop.id);
-    const delivery = await suggestDeliveryDate(shop.id, s.clothCount, null);
+    const delivery = s.deliveryDate ?? (await suggestDeliveryDate(shop.id, s.clothCount, null));
 
     const order = await ordersRepo.create(
       shop.id,
@@ -784,7 +822,7 @@ export default function AIOrderAssistantScreen({ navigation }: DashboardScreenPr
         customer_id: s.customer!.id,
         cloth_type: s.clothType,
         cloth_count: s.clothCount,
-        delivery_date: delivery.toISOString().slice(0, 10),
+        delivery_date: toDateKey(delivery),
         total_amount: net > 0 ? net : null,
         paid_amount: paid,
         payment_mode: mode,
@@ -848,14 +886,18 @@ export default function AIOrderAssistantScreen({ navigation }: DashboardScreenPr
     const text = draft.trim();
     if (!text || busy || step === 'done') return;
     setDraft('');
-    Speech.stop();
+    stopSpeaking();
     if (listening) stopListening();
     void handleUserReply(text);
   };
 
   const reply = (text: string) => {
     if (busy) return;
-    Speech.stop();
+    if (step === 'askDeliveryDate' && text === c.chipDelivery[2]) {
+      setCalendarOpen(true);
+      return;
+    }
+    stopSpeaking();
     if (listening) stopListening();
     void handleUserReply(text);
   };
@@ -883,10 +925,12 @@ export default function AIOrderAssistantScreen({ navigation }: DashboardScreenPr
               ? c.chipNo
               : step === 'askPaymentMode' || step === 'collectPaymentMode'
                 ? c.chipPayMode
-                : [];
+                : step === 'askDeliveryDate'
+                  ? c.chipDelivery
+                  : [];
 
   return (
-    <View style={styles.root}>
+    <View style={[styles.root, { paddingBottom: keyboard }]}>
       <StatusBar style="light" />
       {/* soft blue glow behind the orb */}
       <Svg width="100%" height="100%" style={StyleSheet.absoluteFill} pointerEvents="none">
@@ -954,7 +998,7 @@ export default function AIOrderAssistantScreen({ navigation }: DashboardScreenPr
       </ScrollView>
 
       {/* one-tap answers */}
-      {chips.length > 0 && !busy ? (
+      {chips.length > 0 && !busy && keyboard === 0 ? (
         <Animated.View key={step} entering={FadeInDown.duration(260)} style={styles.chips}>
           {chips.map((c) => (
             <Pressable key={c} onPress={() => reply(c)} accessibilityRole="button" style={({ pressed }) => [styles.chip, { opacity: pressed ? 0.7 : 1 }]}>
@@ -965,7 +1009,7 @@ export default function AIOrderAssistantScreen({ navigation }: DashboardScreenPr
       ) : null}
 
       {/* floating reply bar */}
-      <View style={[styles.dock, { paddingBottom: insets.bottom + 16 }]}>
+      <View style={[styles.dock, { paddingBottom: keyboard > 0 ? 12 : insets.bottom + 16 }]}>
         {step === 'done' ? (
           <Pressable onPress={restart} accessibilityRole="button" style={styles.restart}>
             <IconRefresh size={20} color="#FFFFFF" strokeWidth={2.2} />
@@ -1006,6 +1050,17 @@ export default function AIOrderAssistantScreen({ navigation }: DashboardScreenPr
           </>
         )}
       </View>
+
+      {/* delivery date: pick it on the calendar (or say it) */}
+      <DSBottomSheet visible={calendarOpen && step === 'askDeliveryDate'} onClose={() => setCalendarOpen(false)} title={c.pickDateTitle}>
+        <View style={{ paddingTop: 8, paddingBottom: 16 }}>
+          <DSCalendar
+            value={session.current.deliveryDate ?? session.current.suggestedDelivery}
+            minDate={new Date()}
+            onChange={(d) => chooseDelivery(d)}
+          />
+        </View>
+      </DSBottomSheet>
 
       {/* full conversation, on demand */}
       <DSBottomSheet visible={showTranscript} onClose={() => setShowTranscript(false)} title={c.transcript}>
