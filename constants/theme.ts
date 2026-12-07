@@ -1,6 +1,6 @@
 import type { OrderStatus, PaymentStatus } from '../types';
 
-type BadgeColor = { bg: string; text: string };
+type BadgeColor = { bg: string; text: string };   
 
 export const colors = {
   primary: '#2563EB',

@@ -23,6 +23,16 @@
         "ORG_GRADLE_PROJECT_reactNativeArchitectures": "arm64-v8a"
       }
     },
+    "apk-emulator": {
+      "android": {
+        "buildType": "apk"
+      },
+      "distribution": "internal",
+      "environment": "production",
+      "env": {
+        "ORG_GRADLE_PROJECT_reactNativeArchitectures": "x86_64,arm64-v8a"
+      }
+    },
     "production": {
       "autoIncrement": true,
       "environment": "production"
